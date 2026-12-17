@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}VEYON OPS{% endblock %} &bull; Unified Terminal Dashboard</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/terminal.css') }}">
+    <!-- Chart.js for Timeline and Sparklines -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</head>
+<body class="bg-[#07090e] text-[#e6edf3] font-mono min-h-screen flex flex-col">
+
+    <!-- SIMULATION MODE Banner (Rule 1 Non-negotiable requirement) -->
+    {% if is_simulation %}
+    <div class="sim-banner py-2 px-4 text-center text-xs md:text-sm shadow-md">
+        &#9888; SIMULATION MODE ACTIVE &bull; SYNTHETIC BACKEND IN USE &bull; REAL HOST UNTOUCHED &#9888;
+    </div>
+    {% endif %}
+
+    <!-- Top Status Header -->
+    <header class="bg-[#0d1117] border-b border-[#21262d] px-4 py-2.5 flex items-center justify-between sticky top-0 z-40">
+        <div class="flex items-center space-x-3">
+            {% if current_user %}
+            <button id="sidebar-toggle" onclick="toggleSidebar()" class="md:hidden p-1.5 rounded text-gray-400 hover:text-white hover:bg-[#161b22] border border-[#21262d] text-sm" title="Toggle Navigation">
+                &#9776;
+            </button>
+            {% endif %}
+            <a href="{{ url_for('ui_views.fleet_view') }}" class="flex items-center space-x-2 text-[#00ff66] font-bold text-lg tracking-wider hover:opacity-90">
+                <span class="text-[#00e5ff]">&gt;_</span>
+                <span>VEYON<span class="text-[#00e5ff]">OPS</span></span>
+            </a>
+            <span class="text-xs px-2 py-0.5 rounded border border-[#21262d] text-[#8b949e]">v1.0.0</span>
+            {% if current_user %}
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded text-[11px] bg-[#161b22] border border-[#21262d] text-[#00ff66]">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#00ff66] mr-1.5 animate-pulse"></span>
+                LIVE SOC
+            </span>
+            {% endif %}
+        </div>
+
+        <!-- Security Invariant & User Info -->
+        <div class="flex items-center space-x-3 text-xs">
+            <div class="hidden lg:flex items-center text-[11px] text-[#8b949e] border border-[#21262d] bg-[#161b22] px-2.5 py-1 rounded">
+                <span class="text-[#00e5ff] mr-1.5">&#128274;</span>
+                <span>Security Invariant: <strong class="text-gray-300">Master Key Isolated</strong></span>
+            </div>
+
+            {% if current_user %}
+            <span class="px-2.5 py-1 rounded bg-[#161b22] border border-[#21262d] text-[#8b949e] flex items-center">
+                <span class="text-gray-400 mr-1.5">&#128100;</span>
+                <span class="text-white font-semibold">{{ current_user.username }}</span>
+                <span class="ml-2 px-1.5 py-0.5 rounded text-[10px] {% if current_user.role == 'admin' %}bg-emerald-950 text-emerald-400 border border-emerald-800{% else %}bg-cyan-950 text-cyan-400 border border-cyan-800{% endif %}">
+                    {{ current_user.role | upper }}
+                </span>
+            </span>
+            <form action="{{ url_for('ui_views.logout_view') }}" method="POST" class="inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="text-gray-400 hover:text-rose-400 transition text-xs px-2 py-1 rounded hover:bg-[#161b22]" title="Terminate session">Logout &rarr;</button>
+            </form>
+            {% else %}
+            <a href="{{ url_for('ui_views.login_view') }}" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-black font-bold rounded">Login</a>
+            {% endif %}
+        </div>
+    </header>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-14 right-4 z-50 w-80 max-w-full"></div>
+
+    <!-- Main Container Layout (Left Sidebar + Right Content Area) -->
+    <div class="dashboard-layout flex-grow">
+        {% if current_user %}
+        <!-- Unified Left Navigation Sidebar -->
+        <aside id="main-sidebar" class="dashboard-sidebar">
+            <div class="p-3 border-b border-[#21262d] bg-[#07090e]/60">
+                <div class="text-[11px] font-semibold text-gray-300 uppercase tracking-wider flex items-center justify-between">
+                    <span>Operations Menu</span>
+                    <span class="text-[#00e5ff] text-[10px]">&#9670; ACTIVE</span>
+                </div>
+            </div>
+
+            <div class="flex-grow py-2 overflow-y-auto space-y-1">
+                <!-- Group 1: Fleet & Lab Management -->
+                <div class="sidebar-category">Lab Monitoring</div>
+
+                <a href="{{ url_for('ui_views.fleet_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'fleet' %}active{% endif %}"
+                   title="View real-time fleet inventory, seating matrix & launch remote view">
+                    <span class="nav-icon">&#128187;</span>
+                    <div>
+                        <div class="leading-tight">Fleet Inventory</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Topology & Matrix</div>
+                    </div>
+                    <span class="nav-badge">FLEET</span>
+                </a>
+
+                {% if config.FEATURE_BROWSER_REMOTE_DESKTOP %}
+                <a href="{{ url_for('ui_views.remote_desktop_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'remote-desktop' %}active{% endif %}"
+                   title="Interactive browser-based desktop view & remote control">
+                    <span class="nav-icon">&#128421;</span>
+                    <div>
+                        <div class="leading-tight text-cyan-300">Remote Desktop</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Browser View & Control</div>
+                    </div>
+                    <span class="nav-badge" style="color: #00e5ff; border-color: rgba(0, 229, 255, 0.3);">LIVE</span>
+                </a>
+                {% endif %}
+
+                <a href="{{ url_for('ui_views.health_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'health' %}active{% endif %}"
+                   title="Run 10 automated diagnostic compliance & security checks">
+                    <span class="nav-icon">&#129658;</span>
+                    <div>
+                        <div class="leading-tight">System Health</div>
+                        <div class="text-[10px] text-gray-500 font-normal">10 Diagnostics</div>
+                    </div>
+                    <span class="nav-badge">HEALTH</span>
+                </a>
+
+                <a href="{{ url_for('ui_views.readiness_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'readiness' %}active{% endif %}"
+                   title="Lab readiness verification before exams & classes">
+                    <span class="nav-icon">&#128202;</span>
+                    <div>
+                        <div class="leading-tight">Exam Readiness</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Readiness Gauge</div>
+                    </div>
+                    <span class="nav-badge">EXAM</span>
+                </a>
+
+                <!-- Group 2: Security & Operations -->
+                <div class="sidebar-category mt-3">Security & Control</div>
+
+                <a href="{{ url_for('ui_views.keys_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'keys' %}active{% endif %}"
+                   title="Manage authentication keypairs & push public keys">
+                    <span class="nav-icon">&#128273;</span>
+                    <div>
+                        <div class="leading-tight">Keys & Invariant</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Key Distribution</div>
+                    </div>
+                    <span class="nav-badge">KEYS</span>
+                </a>
+
+                <a href="{{ url_for('ui_views.audit_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'audit' %}active{% endif %}"
+                   title="Tamper-evident SHA-256 cryptographic audit ledger">
+                    <span class="nav-icon">&#128220;</span>
+                    <div>
+                        <div class="leading-tight">Audit Ledger</div>
+                        <div class="text-[10px] text-gray-500 font-normal">SHA-256 Chain</div>
+                    </div>
+                    <span class="nav-badge">AUDIT</span>
+                </a>
+
+                <a href="{{ url_for('ui_views.snapshots_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'snapshots' %}active{% endif %}"
+                   title="System registry & config snapshots and instant rollback">
+                    <span class="nav-icon">&#128190;</span>
+                    <div>
+                        <div class="leading-tight">Snapshots</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Backup & Rollback</div>
+                    </div>
+                    <span class="nav-badge">BACKUP</span>
+                </a>
+
+                {% if config.FEATURE_WEBSITE_CONTROL %}
+                <a href="{{ url_for('ui_views.website_control_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'website-control' %}active{% endif %}"
+                   title="Dynamic Website Control & Browser Policy Enforcement">
+                    <span class="nav-icon">&#127760;</span>
+                    <div>
+                        <div class="leading-tight text-cyan-300">Website Control</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Monitor & Strict Lock</div>
+                    </div>
+                    <span class="nav-badge" style="color: #00e5ff; border-color: rgba(0, 229, 255, 0.3);">POLICY</span>
+                </a>
+                {% endif %}
+
+                <!-- Group 3: Settings -->
+                <div class="sidebar-category mt-3">System</div>
+
+                <a href="{{ url_for('ui_views.settings_view') }}"
+                   class="sidebar-nav-item {% if active_page == 'settings' %}active{% endif %}"
+                   title="Probe intervals, timeouts, and network ranges">
+                    <span class="nav-icon">&#9881;</span>
+                    <div>
+                        <div class="leading-tight">Settings</div>
+                        <div class="text-[10px] text-gray-500 font-normal">Config & Ranges</div>
+                    </div>
+                    <span class="nav-badge">CONFIG</span>
+                </a>
+            </div>
+
+            <!-- Invariant Security Footer inside sidebar -->
+            <div class="p-3 border-t border-[#21262d] bg-[#07090e]/80">
+                <div class="p-2.5 rounded bg-[#161b22] border border-[#21262d] text-[11px] leading-relaxed">
+                    <div class="text-[#00ff66] font-bold flex items-center mb-1">
+                        <span class="mr-1.5">&#128274;</span> Core Invariant
+                    </div>
+                    <div class="text-gray-400 text-[10px]">
+                        Private key on <strong>Teacher PC only</strong>. Slaves receive public key only.
+                    </div>
+                </div>
+            </div>
+        </aside>
+        {% endif %}
+
+        <!-- Main Content Area on the Right -->
+        <main class="dashboard-main p-4 md:p-6 w-full">
+            <div class="max-w-7xl mx-auto">
+                {% block content %}{% endblock %}
+            </div>
+        </main>
+    </div>
+
+    <!-- Persistent Global Footer -->
+    <footer class="bg-[#0d1117] border-t border-[#21262d] py-3 px-6 text-center text-xs text-[#8b949e]">
+        VEYON OPS &bull; Author: <span class="text-[#00e5ff]">Balamurugan S</span> &bull; Core Security Invariant Strictly Enforced &bull; Tamper-Evident SHA256 Audit
+    </footer>
+
+    <script>
+    function toggleSidebar() {
+        const sb = document.getElementById('main-sidebar');
+        if (sb) {
+            sb.classList.toggle('hidden');
+        }
+    }
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

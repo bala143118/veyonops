@@ -1,0 +1,26 @@
+{
+  "manifest_version": 3,
+  "name": "VEYON OPS - Student Browser Enforcer",
+  "version": "1.0.0",
+  "description": "Real-time tab monitoring and strict navigation policy enforcer for VEYON OPS.",
+  "permissions": [
+    "tabs",
+    "declarativeNetRequest",
+    "webNavigation",
+    "storage"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:11105/*",
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "declarative_net_request": {
+    "rule_resources": [{
+      "id": "ruleset_1",
+      "enabled": true,
+      "path": "rules.json"
+    }]
+  }
+}

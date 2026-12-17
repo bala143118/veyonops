@@ -1,0 +1,489 @@
+{% extends "base.html" %}
+{% block title %}Fleet Inventory &bull; VEYON OPS{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+
+    <!-- Top Action Bar & Stat Cards -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#21262d] pb-4">
+        <div>
+            <h1 class="text-xl font-bold text-[#00ff66] flex items-center">
+                <span class="text-[#00e5ff] mr-2">&gt;</span> FLEET_TOPOLOGY_MONITOR
+            </h1>
+            <p class="text-xs text-[#8b949e]">Real-time ICMP & TCP port 11100 reachability matrix</p>
+        </div>
+
+        <div class="flex items-center space-x-3 text-xs">
+            <button onclick="toggleLiveMonitoring()" id="btn-live-monitor"
+                    class="px-3 py-2 bg-[#161b22] hover:bg-[#21262d] border border-cyan-500/40 text-cyan-300 rounded font-semibold flex items-center space-x-1.5 transition text-xs"
+                    title="Toggle automatic periodic fleet reachability monitoring">
+                <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
+                <span id="live-monitor-text">Live Monitor: ON (30s)</span>
+            </button>
+            <button onclick="probeFleetAll()" id="btn-probe-all"
+                    class="px-3 py-2 bg-[#161b22] hover:bg-[#21262d] border border-[#21262d] text-[#00ff66] rounded font-semibold flex items-center space-x-2 transition">
+                <span>&#9654; Probe Fleet All</span>
+            </button>
+            {% if current_user.role == 'admin' %}
+            <button onclick="openAddMachineModal()"
+                    class="px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-black rounded font-bold transition">
+                + Register Machine
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Big Stat Cards (Section 6.7) -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div class="card-terminal p-4 border-l-4 border-l-blue-500">
+            <div class="text-xs text-[#8b949e] uppercase">Total Fleet</div>
+            <div class="text-2xl font-bold mt-1 text-white" id="stat-total">{{ stats.total }}</div>
+            <div class="text-[10px] text-gray-500 mt-1">Configured hosts</div>
+        </div>
+        <div class="card-terminal p-4 border-l-4 border-l-emerald-500">
+            <div class="text-xs text-[#8b949e] uppercase">Reachable</div>
+            <div class="text-2xl font-bold mt-1 text-emerald-400" id="stat-connected">{{ stats.connected }}</div>
+            <div class="text-[10px] text-gray-500 mt-1">Service active (port 11100)</div>
+        </div>
+        <div class="card-terminal p-4 border-l-4 border-l-amber-500">
+            <div class="text-xs text-[#8b949e] uppercase">Degraded</div>
+            <div class="text-2xl font-bold mt-1 text-amber-400" id="stat-degraded">{{ stats.degraded }}</div>
+            <div class="text-[10px] text-gray-500 mt-1">Ping ok, port closed</div>
+        </div>
+        <div class="card-terminal p-4 border-l-4 border-l-rose-500">
+            <div class="text-xs text-[#8b949e] uppercase">Offline</div>
+            <div class="text-2xl font-bold mt-1 text-rose-400" id="stat-disconnected">{{ stats.disconnected }}</div>
+            <div class="text-[10px] text-gray-500 mt-1">Unreachable</div>
+        </div>
+        <div class="card-terminal p-4 border-l-4 border-l-cyan-500 col-span-2 md:col-span-1">
+            <div class="text-xs text-[#8b949e] uppercase">Readiness</div>
+            <div class="text-2xl font-bold mt-1 text-[#00e5ff]" id="stat-readiness">{{ stats.readiness_pct }}%</div>
+            <div class="text-[10px] text-gray-500 mt-1">Exam ready</div>
+        </div>
+    </div>
+
+    <!-- Classroom Grid Visualizer (Section 6.7) -->
+    <div class="card-terminal p-4">
+        <div class="flex items-center justify-between mb-3 text-xs border-b border-[#21262d] pb-2">
+            <h2 class="text-white font-semibold flex items-center">
+                <span class="text-[#00ff66] mr-1.5">&#9632;</span> LAB_SEATING_MATRIX
+            </h2>
+            <div class="flex items-center space-x-3 text-[11px] text-gray-400">
+                <span class="flex items-center"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block mr-1"></span> Reachable</span>
+                <span class="flex items-center"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500 inline-block mr-1"></span> Degraded</span>
+                <span class="flex items-center"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block mr-1"></span> Offline</span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-12 gap-2" id="classroom-grid">
+            {% for m in machines %}
+            {% set state = m.latest_probe.state if m.latest_probe else 'DISCONNECTED' %}
+            <a href="{{ url_for('ui_views.machine_detail_view', machine_id=m.id) }}"
+               id="grid-box-{{ m.id }}"
+               class="p-2 rounded text-center border transition hover:scale-105 {% if state == 'CONNECTED' %}bg-emerald-950/40 border-emerald-600/60 text-emerald-300{% elif state in ('PING_REPLIED_PORT_CLOSED', 'PORT_OPEN_PING_BLOCKED') %}bg-amber-950/40 border-amber-600/60 text-amber-300{% else %}bg-rose-950/40 border-rose-600/60 text-rose-300{% endif %}">
+                <div class="text-[10px] font-bold truncate">{{ m.hostname }}</div>
+                <div class="text-[8px] opacity-75 truncate">{{ m.last_ip }}</div>
+            </a>
+            {% else %}
+            <div class="col-span-full py-6 text-center text-xs text-gray-500">
+                No fleet machines configured. Click "+ Register Machine" to populate.
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Filterable Inventory Table -->
+    <div class="card-terminal overflow-hidden">
+        <div class="p-3 border-b border-[#21262d] flex flex-wrap items-center justify-between gap-3 text-xs bg-[#0d1117]">
+            <div class="flex items-center space-x-2">
+                <span class="text-gray-400">Search:</span>
+                <input type="text" id="table-search" placeholder="Filter by hostname, IP, MAC..."
+                       oninput="filterFleetTable()"
+                       class="px-2.5 py-1 bg-[#07090e] border border-[#21262d] rounded text-white text-xs w-60 focus:outline-none focus:border-[#00ff66]">
+            </div>
+
+            <div class="flex items-center space-x-2">
+                <button onclick="exportFleetCsv()" class="px-2.5 py-1 bg-[#161b22] hover:bg-[#21262d] text-gray-300 rounded border border-[#21262d] text-xs">
+                    &#128190; Export CSV
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs" id="fleet-table">
+                <thead class="bg-[#161b22] text-[#8b949e] uppercase border-b border-[#21262d]">
+                    <tr>
+                        <th class="p-3">Host / Computer</th>
+                        <th class="p-3">IP Address</th>
+                        <th class="p-3">MAC</th>
+                        <th class="p-3">Role</th>
+                        <th class="p-3">Status Matrix</th>
+                        <th class="p-3">Latency</th>
+                        <th class="p-3">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#21262d]">
+                    {% for m in machines %}
+                    {% set pr = m.latest_probe %}
+                    {% set state = pr.state if pr else 'DISCONNECTED' %}
+                    <tr id="machine-row-{{ m.id }}" class="hover:bg-[#161b22]/50 transition machine-row" data-hostname="{{ m.hostname | lower }}" data-ip="{{ m.last_ip }}" data-mac="{{ m.mac | lower }}">
+                        <td class="p-3 font-semibold text-white">
+                            <a href="{{ url_for('ui_views.machine_detail_view', machine_id=m.id) }}" class="hover:text-[#00ff66]">
+                                {{ m.hostname }}
+                            </a>
+                        </td>
+                        <td class="p-3 font-mono text-[#00e5ff]">{{ m.last_ip }}</td>
+                        <td class="p-3 font-mono text-gray-400">{{ m.mac }}</td>
+                        <td class="p-3">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] {% if m.role|lower == 'master' %}bg-purple-950 text-purple-300 border border-purple-800{% else %}bg-blue-950 text-blue-300 border border-blue-800{% endif %}">
+                                {{ m.role }}
+                            </span>
+                        </td>
+                        <td class="p-3" id="machine-status-{{ m.id }}">
+                            {% if state == 'CONNECTED' %}
+                            <span class="badge-connected px-2 py-0.5 rounded text-[11px] font-semibold">service reachable</span>
+                            {% elif state == 'PORT_OPEN_PING_BLOCKED' %}
+                            <span class="badge-degraded px-2 py-0.5 rounded text-[11px] font-semibold">port open / ping blocked</span>
+                            {% elif state == 'PING_REPLIED_PORT_CLOSED' %}
+                            <span class="badge-degraded px-2 py-0.5 rounded text-[11px] font-semibold">ping ok / port closed</span>
+                            {% else %}
+                            <span class="badge-disconnected px-2 py-0.5 rounded text-[11px] font-semibold">disconnected</span>
+                            {% endif %}
+                        </td>
+                        <td class="p-3 font-mono text-gray-400" id="machine-latency-{{ m.id }}">
+                            {% if pr and pr.latency_ms > 0 %}{{ "%.1f"|format(pr.latency_ms) }} ms{% else %}-{% endif %}
+                        </td>
+                        <td class="p-3 space-x-2">
+                            <button onclick="probeMachineSingle({{ m.id }})" class="btn-action-probe" title="Measure network & service latency">Probe</button>
+                            {% if current_user.role == 'admin' %}
+                            <button onclick="launchRemoteView({{ m.id }})" class="btn-action-view" title="Launch dynamic Veyon remote view session (native window)">Remote View</button>
+                            {% if config.FEATURE_BROWSER_REMOTE_DESKTOP %}
+                            <a href="{{ url_for('ui_views.remote_desktop_view', machine_id=m.id) }}" class="btn-action-view font-semibold" style="border-color: #00e5ff; color: #00e5ff;" title="Open live screen inside browser">Browser Desktop</a>
+                            {% endif %}
+                            <button onclick="remediateMachineService({{ m.id }})" class="btn-action-remediate" title="Restart service or ensure firewall">Remediate</button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add Machine Modal (Admin) -->
+{% if current_user.role == 'admin' %}
+<div id="add-machine-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center p-4">
+    <div class="card-terminal w-full max-w-md p-6 border border-[#21262d]">
+        <div class="flex items-center justify-between border-b border-[#21262d] pb-3 mb-4">
+            <h3 class="text-[#00ff66] font-bold text-sm">&gt; REGISTER_FLEET_COMPUTER</h3>
+            <button onclick="closeAddMachineModal()" class="text-gray-500 hover:text-white">&times;</button>
+        </div>
+
+        <form id="add-machine-form" onsubmit="submitAddMachine(event)" class="space-y-3 text-xs">
+            <div>
+                <label class="block text-gray-400 mb-1">Hostname (RFC 1123)</label>
+                <input type="text" name="hostname" required placeholder="lab-pc-01"
+                       class="w-full px-3 py-1.5 bg-[#07090e] border border-[#21262d] rounded text-white font-mono focus:border-[#00ff66]">
+            </div>
+            <div>
+                <label class="block text-gray-400 mb-1">IPv4 / IPv6 Address</label>
+                <input type="text" name="last_ip" required placeholder="192.168.1.101"
+                       class="w-full px-3 py-1.5 bg-[#07090e] border border-[#21262d] rounded text-white font-mono focus:border-[#00ff66]">
+            </div>
+            <div>
+                <label class="block text-gray-400 mb-1">MAC Address (XX:XX:XX:XX:XX:XX)</label>
+                <input type="text" name="mac" required placeholder="00:11:22:33:44:55"
+                       class="w-full px-3 py-1.5 bg-[#07090e] border border-[#21262d] rounded text-white font-mono focus:border-[#00ff66]">
+            </div>
+            <div>
+                <label class="block text-gray-400 mb-1">Role</label>
+                <select name="role" class="w-full px-3 py-1.5 bg-[#07090e] border border-[#21262d] rounded text-white font-mono">
+                    <option value="Slave" selected>Slave (Student PC)</option>
+                    <option value="Master">Master (Teacher PC)</option>
+                </select>
+            </div>
+
+            <div class="pt-3 flex justify-end space-x-2">
+                <button type="button" onclick="closeAddMachineModal()" class="px-3 py-1.5 rounded bg-[#161b22] text-gray-400 hover:text-white">Cancel</button>
+                <button type="submit" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-black font-bold">Register Host</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Live Monitoring System
+let liveMonitorActive = true;
+let liveMonitorTimer = null;
+let liveCountdown = 30;
+let liveCountdownTimer = null;
+
+function resetCountdown() {
+    liveCountdown = 30;
+    updateMonitorButton();
+}
+
+function updateMonitorButton() {
+    const btn = document.getElementById('btn-live-monitor');
+    const txt = document.getElementById('live-monitor-text');
+    if (!btn || !txt) return;
+
+    if (liveMonitorActive) {
+        btn.className = "px-3 py-2 bg-[#161b22] hover:bg-[#21262d] border border-cyan-500/60 text-cyan-300 rounded font-semibold flex items-center space-x-1.5 transition text-xs";
+        const dot = btn.querySelector('span:first-child');
+        if (dot) {
+            dot.className = "w-2 h-2 rounded-full bg-cyan-400 animate-pulse";
+        }
+        txt.innerText = `Live Monitor: ON (${liveCountdown}s)`;
+    } else {
+        btn.className = "px-3 py-2 bg-[#161b22] hover:bg-[#21262d] border border-gray-700 text-gray-400 rounded font-semibold flex items-center space-x-1.5 transition text-xs";
+        const dot = btn.querySelector('span:first-child');
+        if (dot) {
+            dot.className = "w-2 h-2 rounded-full bg-gray-500";
+        }
+        txt.innerText = 'Live Monitor: PAUSED';
+    }
+}
+
+function toggleLiveMonitoring() {
+    liveMonitorActive = !liveMonitorActive;
+    if (liveMonitorActive) {
+        showToast('Live monitoring resumed (30s interval)', 'info');
+        resetCountdown();
+        startMonitoringLoops();
+    } else {
+        showToast('Live monitoring paused', 'info');
+        clearInterval(liveMonitorTimer);
+        clearInterval(liveCountdownTimer);
+        liveMonitorTimer = null;
+        liveCountdownTimer = null;
+        updateMonitorButton();
+    }
+}
+
+function startMonitoringLoops() {
+    clearInterval(liveMonitorTimer);
+    clearInterval(liveCountdownTimer);
+
+    liveCountdownTimer = setInterval(() => {
+        if (!liveMonitorActive) return;
+        liveCountdown--;
+        if (liveCountdown <= 0) {
+            liveCountdown = 30;
+        }
+        updateMonitorButton();
+    }, 1000);
+
+    liveMonitorTimer = setInterval(() => {
+        if (liveMonitorActive) {
+            executeLiveFleetProbe(false);
+        }
+    }, 30000);
+}
+
+function updateFleetUIFromResults(results) {
+    if (!Array.isArray(results)) return;
+
+    let connected = 0;
+    let degraded = 0;
+    let disconnected = 0;
+    const total = results.length;
+
+    results.forEach(item => {
+        const id = item.machine_id;
+        const state = item.state || 'DISCONNECTED';
+        const lat = (item.latency_ms !== undefined && item.latency_ms !== null && Number(item.latency_ms) > 0)
+            ? `${Number(item.latency_ms).toFixed(1)} ms`
+            : '-';
+
+        if (state === 'CONNECTED') connected++;
+        else if (state === 'PORT_OPEN_PING_BLOCKED' || state === 'PING_REPLIED_PORT_CLOSED') degraded++;
+        else disconnected++;
+
+        // 1. Update Table Status Badge
+        const statusEl = document.getElementById(`machine-status-${id}`);
+        if (statusEl) {
+            if (state === 'CONNECTED') {
+                statusEl.innerHTML = '<span class="badge-connected px-2 py-0.5 rounded text-[11px] font-semibold">service reachable</span>';
+            } else if (state === 'PORT_OPEN_PING_BLOCKED') {
+                statusEl.innerHTML = '<span class="badge-degraded px-2 py-0.5 rounded text-[11px] font-semibold">port open / ping blocked</span>';
+            } else if (state === 'PING_REPLIED_PORT_CLOSED') {
+                statusEl.innerHTML = '<span class="badge-degraded px-2 py-0.5 rounded text-[11px] font-semibold">ping ok / port closed</span>';
+            } else {
+                statusEl.innerHTML = '<span class="badge-disconnected px-2 py-0.5 rounded text-[11px] font-semibold">disconnected</span>';
+            }
+        }
+
+        // 2. Update Table Latency
+        const latEl = document.getElementById(`machine-latency-${id}`);
+        if (latEl) {
+            latEl.innerText = lat;
+        }
+
+        // 3. Update Classroom Grid Box
+        const gridBox = document.getElementById(`grid-box-${id}`);
+        if (gridBox) {
+            gridBox.classList.remove(
+                'bg-emerald-950/40', 'border-emerald-600/60', 'text-emerald-300',
+                'bg-amber-950/40', 'border-amber-600/60', 'text-amber-300',
+                'bg-rose-950/40', 'border-rose-600/60', 'text-rose-300'
+            );
+            if (state === 'CONNECTED') {
+                gridBox.classList.add('bg-emerald-950/40', 'border-emerald-600/60', 'text-emerald-300');
+            } else if (state === 'PORT_OPEN_PING_BLOCKED' || state === 'PING_REPLIED_PORT_CLOSED') {
+                gridBox.classList.add('bg-amber-950/40', 'border-amber-600/60', 'text-amber-300');
+            } else {
+                gridBox.classList.add('bg-rose-950/40', 'border-rose-600/60', 'text-rose-300');
+            }
+        }
+    });
+
+    // 4. Update Summary Stat Cards
+    const statTotal = document.getElementById('stat-total');
+    const statConn = document.getElementById('stat-connected');
+    const statDeg = document.getElementById('stat-degraded');
+    const statDisc = document.getElementById('stat-disconnected');
+    const statReadiness = document.getElementById('stat-readiness');
+
+    if (statTotal) statTotal.innerText = total;
+    if (statConn) statConn.innerText = connected;
+    if (statDeg) statDeg.innerText = degraded;
+    if (statDisc) statDisc.innerText = disconnected;
+    if (statReadiness) {
+        const pct = total > 0 ? Math.round((connected / total) * 100) : 0;
+        statReadiness.innerText = `${pct}%`;
+    }
+}
+
+async function executeLiveFleetProbe(isManual = false) {
+    const txt = document.getElementById('live-monitor-text');
+    if (txt && liveMonitorActive && !isManual) {
+        txt.innerText = 'Monitoring (probing...)';
+    }
+
+    try {
+        const res = await apiRequest('/api/fleet/probe-all', { method: 'POST' });
+        if (res && res.results) {
+            updateFleetUIFromResults(res.results);
+            if (isManual) {
+                showToast(`Fleet probe complete: ${res.total_probed} hosts probed.`);
+            }
+        }
+    } catch (err) {
+        console.warn('Live monitoring probe error:', err);
+        if (isManual) {
+            showToast(err.message, 'error');
+        }
+    } finally {
+        resetCountdown();
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    updateMonitorButton();
+    startMonitoringLoops();
+});
+
+function filterFleetTable() {
+    const q = document.getElementById('table-search').value.toLowerCase();
+    const rows = document.querySelectorAll('.machine-row');
+    rows.forEach(r => {
+        const text = r.getAttribute('data-hostname') + ' ' + r.getAttribute('data-ip') + ' ' + r.getAttribute('data-mac');
+        r.style.display = text.includes(q) ? '' : 'none';
+    });
+}
+
+function openAddMachineModal() {
+    document.getElementById('add-machine-modal')?.classList.remove('hidden');
+}
+function closeAddMachineModal() {
+    document.getElementById('add-machine-modal')?.classList.add('hidden');
+}
+
+async function submitAddMachine(e) {
+    e.preventDefault();
+    const form = e.target;
+    const data = {
+        hostname: form.hostname.value.trim(),
+        last_ip: form.last_ip.value.trim(),
+        mac: form.mac.value.trim(),
+        role: form.role.value
+    };
+
+    try {
+        await apiRequest('/api/fleet', {
+            method: 'POST',
+            body: JSON.stringify(data)
+        });
+        showToast(`Registered computer ${data.hostname}`);
+        closeAddMachineModal();
+        setTimeout(() => location.reload(), 800);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function probeMachineSingle(id) {
+    try {
+        showToast(`Probing machine ID ${id}...`, 'info');
+        const res = await apiRequest(`/api/fleet/${id}/probe`, { method: 'POST' });
+        const p = res.probe || res;
+        const lat = (p.latency_ms !== undefined && p.latency_ms !== null) ? Number(p.latency_ms).toFixed(1) : '0';
+        showToast(`Probe completed: ${p.state || 'OK'} (${lat}ms)`);
+        updateFleetUIFromResults([{ machine_id: id, state: p.state, latency_ms: p.latency_ms }]);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function probeFleetAll() {
+    const btn = document.getElementById('btn-probe-all');
+    btn.disabled = true;
+    btn.innerText = 'Probing fleet...';
+    try {
+        await executeLiveFleetProbe(true);
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerHTML = '<span>&#9654; Probe Fleet All</span>';
+    }
+}
+
+async function launchRemoteView(id, mode = 'view') {
+    try {
+        showToast(`Opening Veyon Remote View window for computer #${id}...`, 'info');
+        const res = await apiRequest(`/api/fleet/${id}/remote-view`, {
+            method: 'POST',
+            body: JSON.stringify({ mode: mode })
+        });
+        showToast(res.message || 'Remote View launched successfully');
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function remediateMachineService(id) {
+    try {
+        showToast(`Triggering service remediation for machine ${id}...`, 'info');
+        await apiRequest(`/api/fleet/${id}/remediate`, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'restart_service', params: { service_name: 'VeyonService' } })
+        });
+        showToast('Service restarted successfully');
+        setTimeout(() => location.reload(), 900);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+function exportFleetCsv() {
+    window.location.href = '/api/fleet/export/csv';
+}
+</script>
+{% endblock %}

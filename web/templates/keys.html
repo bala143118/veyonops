@@ -1,0 +1,169 @@
+{% extends "base.html" %}
+{% block title %}Authentication Keys &bull; VEYON OPS{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#21262d] pb-4">
+        <div>
+            <h1 class="text-xl font-bold text-[#00ff66] flex items-center">
+                <span class="text-[#00e5ff] mr-2">&gt;</span> AUTH_KEYS_&_INVARIANT_MANAGER
+            </h1>
+            <p class="text-xs text-[#8b949e]">Cryptographic asymmetric keypair isolation and automated fleet rotation</p>
+        </div>
+
+        <div class="flex items-center space-x-3 text-xs">
+            <a href="/api/keys/public?name=teacher" download
+               class="px-3 py-2 bg-[#161b22] hover:bg-[#21262d] border border-[#21262d] text-[#00e5ff] rounded font-semibold transition">
+                &#128190; Download Public Key
+            </a>
+            {% if current_user.role == 'admin' %}
+            <button onclick="openRotateModal()"
+                    class="px-3 py-2 bg-rose-950/80 hover:bg-rose-900 border border-rose-800 text-rose-300 rounded font-bold transition">
+                &#8635; Rotate Fleet Keys
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Core Security Invariant Display (Section 6.7) -->
+    <div class="card-terminal p-5 border-l-4 border-l-[#00ff66]">
+        <h2 class="text-sm font-bold text-[#00ff66] flex items-center mb-2">
+            <span class="text-lg mr-2">&#128272;</span> CORE_SECURITY_INVARIANT
+        </h2>
+        <blockquote class="text-xs italic text-gray-300 bg-[#07090e] p-3 rounded border border-[#21262d]">
+            "The private key exists on exactly ONE machine (the teacher/master PC). Every student/slave PC holds ONLY the public key. No code path, API, log or file may ever expose, transmit or store private key material anywhere else."
+        </blockquote>
+        <div class="mt-3 flex items-center space-x-4 text-[11px] text-[#8b949e]">
+            <span class="flex items-center text-emerald-400">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span> INVARIANT ENFORCED
+            </span>
+            <span>Local Node Role: <strong class="text-white">{{ local_role }}</strong></span>
+            <span>Private Keys Found Locally: <strong class="text-white">{{ private_keys_count }}</strong></span>
+        </div>
+    </div>
+
+    <!-- Key Metadata Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        {% for k in keys %}
+        <div class="card-terminal p-4">
+            <div class="flex items-center justify-between mb-2">
+                <span class="font-bold text-white text-sm">{{ k.name }}</span>
+                <span class="px-2 py-0.5 rounded text-[10px] {% if k.type == 'public' %}bg-cyan-950 text-cyan-300 border border-cyan-800{% else %}bg-purple-950 text-purple-300 border border-purple-800{% endif %}">
+                    {{ k.type | upper }}
+                </span>
+            </div>
+            <div class="text-[11px] text-gray-400 mb-1">SHA-256 Fingerprint:</div>
+            <div class="font-mono text-[10px] text-[#00e5ff] break-all bg-[#07090e] p-1.5 rounded border border-[#21262d]">
+                {{ k.fingerprint }}
+            </div>
+        </div>
+        {% else %}
+        <div class="col-span-full card-terminal p-6 text-center text-gray-500 text-xs">
+            No active keypairs detected.
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Private Key Audit & Invariant Enforcement Table -->
+    <div class="card-terminal overflow-hidden">
+        <div class="p-3 border-b border-[#21262d] bg-[#0d1117] flex items-center justify-between text-xs">
+            <span class="font-bold text-white">Local Key Storage Audit</span>
+            {% if local_role == 'Slave' and private_keys_count > 0 %}
+            <button onclick="purgePrivateKeys()" class="px-3 py-1 bg-rose-600 hover:bg-rose-500 text-white rounded font-bold text-xs">
+                &#9888; Purge Unauthorized Private Keys
+            </button>
+            {% endif %}
+        </div>
+        <div class="p-4 text-xs">
+            {% if local_role == 'Slave' and private_keys_count > 0 %}
+            <div class="p-3 bg-rose-950/80 border border-rose-800 rounded text-rose-300 mb-3">
+                <strong>CRITICAL SECURITY ALERT:</strong> Private key detected on a slave machine! Click 'Purge' immediately to restore the invariant.
+            </div>
+            {% else %}
+            <div class="p-3 bg-emerald-950/40 border border-emerald-800/60 rounded text-emerald-300 flex items-center">
+                <span class="mr-2 text-lg">&#10003;</span> All cryptographic keys comply with the Core Security Invariant on this node.
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Rotate Keys Modal (Admin) -->
+{% if current_user.role == 'admin' %}
+<div id="rotate-modal" class="fixed inset-0 bg-black/80 z-50 hidden flex items-center justify-center p-4">
+    <div class="card-terminal w-full max-w-lg p-6 border border-rose-800 shadow-2xl">
+        <div class="flex items-center justify-between border-b border-[#21262d] pb-3 mb-4">
+            <h3 class="text-rose-400 font-bold text-sm flex items-center">
+                <span class="mr-2">&#9888;</span> FLEET_KEY_ROTATION_WORKFLOW
+            </h3>
+            <button onclick="closeRotateModal()" class="text-gray-500 hover:text-white">&times;</button>
+        </div>
+
+        <div class="text-xs text-gray-300 space-y-3 mb-5">
+            <p>You are about to initiate an enterprise key rotation. The automated workflow guarantees:</p>
+            <ol class="list-decimal pl-5 space-y-1 text-gray-400">
+                <li><strong class="text-white">Pre-mutation snapshot:</strong> Complete system state captured for zero-downtime rollback.</li>
+                <li><strong class="text-white">New keypair generation:</strong> Fresh 2048-bit asymmetric RSA pair created.</li>
+                <li><strong class="text-white">Fleet push:</strong> Public key ONLY pushed to all active slave PCs.</li>
+                <li><strong class="text-white">Automated verification:</strong> Probe engine validates all slaves. If any fail, automatic rollback is triggered.</li>
+            </ol>
+        </div>
+
+        <div class="flex justify-end space-x-3 text-xs">
+            <button onclick="closeRotateModal()" class="px-4 py-2 rounded bg-[#161b22] text-gray-400 hover:text-white">
+                Cancel
+            </button>
+            <button onclick="confirmRotateKeys()" id="btn-confirm-rotate"
+                    class="px-4 py-2 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold">
+                Execute Key Rotation
+            </button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+function openRotateModal() {
+    document.getElementById('rotate-modal')?.classList.remove('hidden');
+}
+function closeRotateModal() {
+    document.getElementById('rotate-modal')?.classList.add('hidden');
+}
+
+async function confirmRotateKeys() {
+    const btn = document.getElementById('btn-confirm-rotate');
+    btn.disabled = true;
+    btn.innerText = 'Rotating keys...';
+    try {
+        const res = await apiRequest('/api/keys/rotate', {
+            method: 'POST',
+            body: JSON.stringify({ key_name: 'teacher' })
+        });
+        showToast(res.message || 'Key rotation completed successfully.');
+        closeRotateModal();
+        setTimeout(() => location.reload(), 1000);
+    } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+        btn.innerText = 'Execute Key Rotation';
+    }
+}
+
+async function purgePrivateKeys() {
+    try {
+        showToast('Purging unauthorized private keys...', 'info');
+        await apiRequest('/api/fleet/remediate', {
+            method: 'POST',
+            body: JSON.stringify({ action: 'purge_private_keys' })
+        });
+        showToast('Private keys successfully purged.');
+        setTimeout(() => location.reload(), 800);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+</script>
+{% endblock %}

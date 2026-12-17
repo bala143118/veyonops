@@ -1,0 +1,11 @@
+[
+  {
+    "id": 1,
+    "priority": 1,
+    "action": { "type": "allow" },
+    "condition": {
+      "urlFilter": "http://127.0.0.1:11105/*",
+      "resourceTypes": ["xmlhttprequest", "other"]
+    }
+  }
+]

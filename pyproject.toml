@@ -1,0 +1,63 @@
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+addopts = "-v --cov=app --cov=helper --cov-report=term-missing --cov-report=xml"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+exclude = [
+    ".venv",
+    "upstream",
+    "legacy_draft",
+    "build",
+    "dist"
+]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # isort
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "UP",  # pyupgrade
+]
+ignore = [
+    "E501", # line too long (handled by formatter)
+    "B008", # function call in argument defaults
+]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+no_implicit_optional = true
+exclude = [
+    "upstream",
+    "legacy_draft",
+    ".venv"
+]
+
+[[tool.mypy.overrides]]
+module = [
+    "apscheduler.*",
+    "flask_limiter.*",
+    "flask_wtf.*",
+    "pypsrp.*",
+    "weasyprint.*",
+    "win32service.*",
+    "win32serviceutil.*",
+    "win32pipe.*",
+    "win32file.*",
+    "pywintypes.*",
+    "win32security.*"
+]
+ignore_missing_imports = true

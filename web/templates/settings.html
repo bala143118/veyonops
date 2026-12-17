@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}System Settings &bull; VEYON OPS{% endblock %}
+
+{% block content %}
+<div class="space-y-6 max-w-4xl">
+    <div class="border-b border-[#21262d] pb-4">
+        <h1 class="text-xl font-bold text-[#00ff66] flex items-center">
+            <span class="text-[#00e5ff] mr-2">&gt;</span> OPERATIONAL_CONFIGURATION_&_POLICY
+        </h1>
+        <p class="text-xs text-[#8b949e]">System parameters, network scoping, rate limiting policies, and credits</p>
+    </div>
+
+    <!-- Network & Probe Configuration -->
+    <div class="card-terminal p-5 space-y-4 text-xs">
+        <h2 class="text-sm font-bold text-white flex items-center border-b border-[#21262d] pb-2">
+            <span class="text-[#00ff66] mr-2">&#9632;</span> NETWORK_&_PROBE_INTERVALS
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-gray-400 mb-1">Default Lab Subnet (Firewall Scope)</label>
+                <input type="text" value="192.168.1.0/24" readonly
+                       class="w-full px-3 py-2 bg-[#07090e] border border-[#21262d] rounded text-white font-mono">
+                <span class="text-[10px] text-gray-500">Inbound TCP 11100 firewall rules strictly restricted to this CIDR.</span>
+            </div>
+
+            <div>
+                <label class="block text-gray-400 mb-1">Probe Interval</label>
+                <input type="text" value="60 seconds" readonly
+                       class="w-full px-3 py-2 bg-[#07090e] border border-[#21262d] rounded text-white font-mono">
+                <span class="text-[10px] text-gray-500">Autonomous ICMP and TCP port background inspection cadence.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Security & Hardening Policies -->
+    <div class="card-terminal p-5 space-y-4 text-xs">
+        <h2 class="text-sm font-bold text-white flex items-center border-b border-[#21262d] pb-2">
+            <span class="text-[#00e5ff] mr-2">&#128274;</span> SECURITY_&_RATE_LIMIT_POLICIES
+        </h2>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="p-3 bg-[#07090e] border border-[#21262d] rounded">
+                <div class="text-gray-400 uppercase text-[10px]">Login Rate Limit</div>
+                <div class="text-base font-bold text-white font-mono mt-1">5 req / min</div>
+                <div class="text-[10px] text-gray-500 mt-1">Brute-force protection</div>
+            </div>
+            <div class="p-3 bg-[#07090e] border border-[#21262d] rounded">
+                <div class="text-gray-400 uppercase text-[10px]">Probe Rate Limit</div>
+                <div class="text-base font-bold text-white font-mono mt-1">30 req / min</div>
+                <div class="text-[10px] text-gray-500 mt-1">Network saturation limit</div>
+            </div>
+            <div class="p-3 bg-[#07090e] border border-[#21262d] rounded">
+                <div class="text-gray-400 uppercase text-[10px]">Account Lockout</div>
+                <div class="text-base font-bold text-white font-mono mt-1">5 attempts</div>
+                <div class="text-[10px] text-gray-500 mt-1">15-minute freeze duration</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Veyon & Environment Information -->
+    <div class="card-terminal p-5 space-y-3 text-xs">
+        <h2 class="text-sm font-bold text-white flex items-center border-b border-[#21262d] pb-2">
+            <span class="text-white mr-2">&#9881;</span> RUNTIME_ENVIRONMENT
+        </h2>
+
+        <div class="grid grid-cols-2 gap-4 text-gray-300">
+            <div>Supported Veyon Versions: <strong class="text-white">4.7, 4.8, 4.9</strong></div>
+            <div>Database Mode: <strong class="text-white font-mono">SQLite 3 (WAL Mode)</strong></div>
+            <div>Password Hashing: <strong class="text-white font-mono">Argon2id (argon2-cffi)</strong></div>
+            <div>Integrity Proof: <strong class="text-white font-mono">SHA-256 Canonical Chaining</strong></div>
+        </div>
+    </div>
+
+    <!-- Credits & Author Information -->
+    <div class="card-terminal p-5 text-xs border-l-4 border-l-[#00e5ff]">
+        <h2 class="text-sm font-bold text-white flex items-center mb-2">
+            <span class="text-[#00e5ff] mr-2">&copy;</span> SYSTEM_AUTHORSHIP_&_CREDITS
+        </h2>
+        <p class="text-gray-300">
+            <strong>VEYON OPS</strong> &bull; Enterprise Provisioning, Verification & Remediation Platform for Veyon.
+        </p>
+        <p class="text-gray-400 mt-1">
+            Author: <strong class="text-[#00ff66]">Balamurugan S</strong>
+        </p>
+        <p class="text-[11px] text-gray-500 mt-2">
+            Built in strict adherence to zero-fake-data standards, argument-list execution (no shell=True), and the Core Security Invariant.
+        </p>
+    </div>
+</div>
+{% endblock %}

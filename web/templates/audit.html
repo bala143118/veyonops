@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% block title %}Tamper-Evident Audit Ledger &bull; VEYON OPS{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#21262d] pb-4">
+        <div>
+            <h1 class="text-xl font-bold text-[#00ff66] flex items-center">
+                <span class="text-[#00e5ff] mr-2">&gt;</span> CRYPTOGRAPHIC_AUDIT_LEDGER
+            </h1>
+            <p class="text-xs text-[#8b949e]">SHA-256 hash-chained canonical ledger with mathematical tamper-evidence</p>
+        </div>
+
+        <div>
+            <button onclick="verifyAuditChain()" id="btn-verify-chain"
+                    class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-black font-bold rounded text-xs transition flex items-center space-x-2 glow-green">
+                <span>&#128274; Verify Chain Integrity</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Verification Result Banner Container -->
+    <div id="verification-banner" class="hidden p-4 rounded text-xs font-mono border"></div>
+
+    <!-- Audit Table Card -->
+    <div class="card-terminal overflow-hidden">
+        <div class="p-3 border-b border-[#21262d] bg-[#0d1117] flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="flex items-center space-x-2">
+                <span class="text-gray-400">Filter:</span>
+                <input type="text" id="audit-filter" placeholder="Filter by actor, action, target..."
+                       oninput="filterAuditTable()"
+                       class="px-2.5 py-1 bg-[#07090e] border border-[#21262d] rounded text-white text-xs w-64 focus:outline-none focus:border-[#00ff66]">
+            </div>
+            <div class="text-gray-400 text-[11px]">
+                Total Records: <strong class="text-white">{{ total }}</strong>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs" id="audit-table">
+                <thead class="bg-[#161b22] text-[#8b949e] uppercase border-b border-[#21262d]">
+                    <tr>
+                        <th class="p-3">ID</th>
+                        <th class="p-3">Timestamp (UTC)</th>
+                        <th class="p-3">Actor</th>
+                        <th class="p-3">Action</th>
+                        <th class="p-3">Target</th>
+                        <th class="p-3">Result</th>
+                        <th class="p-3">Entry SHA-256 Hash</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#21262d]">
+                    {% for a in entries %}
+                    <tr class="hover:bg-[#161b22]/40 audit-row" data-search="{{ a.actor | lower }} {{ a.action | lower }} {{ a.target | lower }} {{ a.result | lower }}">
+                        <td class="p-3 font-mono text-gray-500">#{{ a.id }}</td>
+                        <td class="p-3 font-mono text-gray-400">{{ a.ts }}</td>
+                        <td class="p-3 font-semibold text-[#00e5ff]">{{ a.actor }}</td>
+                        <td class="p-3 font-mono text-white">{{ a.action }}</td>
+                        <td class="p-3 font-mono text-gray-300">{{ a.target }}</td>
+                        <td class="p-3">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] {% if a.result == 'success' %}bg-emerald-950 text-emerald-400 border border-emerald-800{% elif a.result == 'failure' %}bg-rose-950 text-rose-400 border border-rose-800{% else %}bg-amber-950 text-amber-400 border border-amber-800{% endif %}">
+                                {{ a.result | upper }}
+                            </span>
+                        </td>
+                        <td class="p-3 font-mono text-[10px] text-gray-500" title="{{ a.entry_hash }}">
+                            {{ a.entry_hash[:16] }}...{{ a.entry_hash[-8:] }}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="7" class="p-4 text-center text-gray-500">No audit log records found.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function filterAuditTable() {
+    const q = document.getElementById('audit-filter').value.toLowerCase();
+    const rows = document.querySelectorAll('.audit-row');
+    rows.forEach(r => {
+        const text = r.getAttribute('data-search');
+        r.style.display = text.includes(q) ? '' : 'none';
+    });
+}
+
+async function verifyAuditChain() {
+    const btn = document.getElementById('btn-verify-chain');
+    const banner = document.getElementById('verification-banner');
+    btn.disabled = true;
+    btn.innerText = 'Verifying cryptographic chain...';
+
+    try {
+        const res = await apiRequest('/api/audit/verify');
+        banner.classList.remove('hidden');
+
+        if (res.is_valid) {
+            banner.className = 'p-4 rounded text-xs font-mono border bg-emerald-950/70 border-emerald-600 text-emerald-300 shadow-lg';
+            banner.innerHTML = `
+                <div class="flex items-center space-x-2 font-bold text-sm mb-1 text-emerald-400">
+                    <span>&#10004;</span>
+                    <span>CRYPTOGRAPHIC PROOF CERTIFICATE: CHAIN VERIFIED</span>
+                </div>
+                <div>${res.message}</div>
+                <div class="text-[11px] text-gray-400 mt-1">Verified: ${res.verified_count} records &bull; Genesis hash: 0000000000000000000000000000000000000000000000000000000000000000 &bull; 0 breaks detected</div>
+            `;
+            showToast('Cryptographic audit chain 100% verified.');
+        } else {
+            banner.className = 'p-4 rounded text-xs font-mono border bg-rose-950/80 border-rose-600 text-rose-300 shadow-lg';
+            banner.innerHTML = `
+                <div class="flex items-center space-x-2 font-bold text-sm mb-1 text-rose-400">
+                    <span>&#9888;</span>
+                    <span>AUDIT INTEGRITY ALERT: CHAIN TAMPER DETECTED</span>
+                </div>
+                <div>${res.message}</div>
+            `;
+            showToast('Audit chain integrity failure!', 'error');
+        }
+    } catch (err) {
+        showToast(err.message, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.innerText = '🔒 Verify Chain Integrity';
+    }
+}
+</script>
+{% endblock %}

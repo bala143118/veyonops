@@ -1,0 +1,61 @@
+# Python & Virtual Environments
+.venv/
+venv/
+ENV/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Testing & Coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Databases & Runtime State
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+instance/
+*.log
+
+# Private Key & Secret Materials (CRITICAL SECURITY INVARIANT)
+# No private keys may ever be stored, logged, or committed
+*private*
+*.key
+*.pem
+*.pfx
+*.p12
+*.pkcs8
+!tests/fixtures/*.pub
+!*.pub
+helper_token.txt
+
+# Snapshots and Exports
+snapshots/*.json
+snapshots/*.zip
+backups/
+
+# OS and Editor Files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Isolated Upstream & Legacy Drafts
+upstream/
+legacy_draft/

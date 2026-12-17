@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block title %}{{ machine.hostname }} &bull; Machine Details{% endblock %}
+
+{% block content %}
+<div class="space-y-6">
+    <!-- Breadcrumb & Header -->
+    <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#21262d] pb-4">
+        <div>
+            <div class="text-xs text-gray-500 mb-1">
+                <a href="{{ url_for('ui_views.fleet_view') }}" class="hover:underline text-gray-400">&larr; Fleet Inventory</a>
+                <span class="mx-1">/</span>
+                <span>{{ machine.hostname }}</span>
+            </div>
+            <h1 class="text-xl font-bold text-white flex items-center">
+                <span class="text-[#00ff66] mr-2">&#9632;</span> {{ machine.hostname }}
+                <span class="ml-3 px-2 py-0.5 rounded text-xs {% if machine.role == 'Master' %}bg-purple-950 text-purple-300 border border-purple-800{% else %}bg-blue-950 text-blue-300 border border-blue-800{% endif %}">
+                    {{ machine.role }}
+                </span>
+            </h1>
+        </div>
+
+        <div class="flex items-center space-x-3 text-xs">
+            <button onclick="probeThisMachine()" class="px-3 py-1.5 bg-[#161b22] hover:bg-[#21262d] text-[#00e5ff] rounded border border-[#21262d] font-semibold">
+                &#9654; Probe Now
+            </button>
+            {% if current_user.role == 'admin' %}
+            <button onclick="launchRemoteViewThis()" class="btn-action-view font-semibold">
+                &#128065; Remote View
+            </button>
+            {% if config.FEATURE_BROWSER_REMOTE_DESKTOP %}
+            <a href="{{ url_for('ui_views.remote_desktop_view', machine_id=machine.id) }}" class="btn-action-view font-semibold" style="border-color: #00e5ff; color: #00e5ff;" title="Open live screen inside browser">
+                &#128421; Browser Desktop
+            </a>
+            {% endif %}
+            <button onclick="remediateThisMachine()" class="px-3 py-1.5 bg-amber-950/60 hover:bg-amber-900/60 text-amber-300 rounded border border-amber-800 font-semibold">
+                Remediate Service
+            </button>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Machine Metadata Grid -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+        <div class="card-terminal p-4">
+            <div class="text-[#8b949e] uppercase mb-1">Network IP</div>
+            <div class="text-base font-bold text-[#00e5ff] font-mono">{{ machine.last_ip }}</div>
+        </div>
+        <div class="card-terminal p-4">
+            <div class="text-[#8b949e] uppercase mb-1">Physical MAC</div>
+            <div class="text-base font-bold text-white font-mono">{{ machine.mac }}</div>
+        </div>
+        <div class="card-terminal p-4">
+            <div class="text-[#8b949e] uppercase mb-1">Current State</div>
+            <div class="text-base font-bold {% if latest_probe and latest_probe.state == 'CONNECTED' %}text-emerald-400{% else %}text-amber-400{% endif %}">
+                {{ latest_probe.state if latest_probe else 'UNKNOWN' }}
+            </div>
+        </div>
+        <div class="card-terminal p-4">
+            <div class="text-[#8b949e] uppercase mb-1">Veyon Version</div>
+            <div class="text-base font-bold text-gray-300">{{ machine.veyon_version or '4.8.x' }}</div>
+        </div>
+    </div>
+
+    <!-- Chart.js Latency & Reachability Sparkline / Timeline -->
+    <div class="card-terminal p-4">
+        <h2 class="text-sm font-semibold text-white mb-3 flex items-center">
+            <span class="text-[#00e5ff] mr-2">&gt;</span> PROBE_LATENCY_HISTORY (LAST 20 READINGS)
+        </h2>
+        <div class="h-48 w-full">
+            <canvas id="latencyChart"></canvas>
+        </div>
+    </div>
+
+    <!-- Probe History Table -->
+    <div class="card-terminal overflow-hidden">
+        <div class="p-3 border-b border-[#21262d] bg-[#0d1117] text-xs font-semibold text-white">
+            Historical Measurements
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead class="bg-[#161b22] text-[#8b949e] uppercase border-b border-[#21262d]">
+                    <tr>
+                        <th class="p-3">Timestamp (UTC)</th>
+                        <th class="p-3">State</th>
+                        <th class="p-3">ICMP (Ping)</th>
+                        <th class="p-3">TCP 11100</th>
+                        <th class="p-3">Latency</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#21262d]">
+                    {% for p in probes %}
+                    <tr class="hover:bg-[#161b22]/40">
+                        <td class="p-3 font-mono text-gray-400">{{ p.ts }}</td>
+                        <td class="p-3 font-semibold">{{ p.state }}</td>
+                        <td class="p-3">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] {% if p.icmp_ok %}bg-emerald-950 text-emerald-400{% else %}bg-rose-950 text-rose-400{% endif %}">
+                                {{ 'OK' if p.icmp_ok else 'FAIL' }}
+                            </span>
+                        </td>
+                        <td class="p-3">
+                            <span class="px-1.5 py-0.5 rounded text-[10px] {% if p.tcp_ok %}bg-emerald-950 text-emerald-400{% else %}bg-rose-950 text-rose-400{% endif %}">
+                                {{ 'OPEN' if p.tcp_ok else 'CLOSED' }}
+                            </span>
+                        </td>
+                        <td class="p-3 font-mono text-gray-300">{{ "%.1f"|format(p.latency_ms) }} ms</td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="5" class="p-4 text-center text-gray-500">No probe history recorded for this host.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const probeData = {{ probes_json | safe }};
+const labels = probeData.map(p => p.ts ? p.ts.split('T')[1].substring(0, 8) : '').reverse();
+const latencies = probeData.map(p => p.latency_ms).reverse();
+
+const ctx = document.getElementById('latencyChart').getContext('2d');
+new Chart(ctx, {
+    type: 'line',
+    data: {
+        labels: labels,
+        datasets: [{
+            label: 'Latency (ms)',
+            data: latencies,
+            borderColor: '#00e5ff',
+            backgroundColor: 'rgba(0, 229, 255, 0.1)',
+            borderWidth: 2,
+            tension: 0.3,
+            fill: true
+        }]
+    },
+    options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+            legend: { display: false }
+        },
+        scales: {
+            x: {
+                grid: { color: '#21262d' },
+                ticks: { color: '#8b949e', font: { family: 'Courier New' } }
+            },
+            y: {
+                grid: { color: '#21262d' },
+                ticks: { color: '#8b949e', font: { family: 'Courier New' } },
+                beginAtZero: true
+            }
+        }
+    }
+});
+
+async function probeThisMachine() {
+    try {
+        showToast('Probing host...', 'info');
+        const res = await apiRequest(`/api/fleet/{{ machine.id }}/probe`, { method: 'POST' });
+        const p = res.probe || res;
+        const lat = (p.latency_ms !== undefined && p.latency_ms !== null) ? Number(p.latency_ms).toFixed(1) : '0';
+        showToast(`Probe result: ${p.state || 'OK'} (${lat}ms)`);
+        setTimeout(() => location.reload(), 800);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function launchRemoteViewThis(mode = 'view') {
+    try {
+        showToast('Opening Veyon Remote View window...', 'info');
+        const res = await apiRequest(`/api/fleet/{{ machine.id }}/remote-view`, {
+            method: 'POST',
+            body: JSON.stringify({ mode: mode })
+        });
+        showToast(res.message || 'Remote View launched successfully');
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+
+async function remediateThisMachine() {
+    try {
+        showToast('Triggering service remediation...', 'info');
+        await apiRequest(`/api/fleet/{{ machine.id }}/remediate`, {
+            method: 'POST',
+            body: JSON.stringify({ action: 'restart_service', params: { service_name: 'VeyonService' } })
+        });
+        showToast('Service restarted successfully.');
+        setTimeout(() => location.reload(), 800);
+    } catch (err) {
+        showToast(err.message, 'error');
+    }
+}
+</script>
+{% endblock %}
